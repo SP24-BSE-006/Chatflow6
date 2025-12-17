@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Messaging App</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        /* ===== GLOBAL STYLES ===== */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #f0f0f0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; }
+        
+        /* ===== NAVBAR ===== */
+        .navbar { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        
+        /* ===== MAIN CONTAINER ===== */
+        .container-main { display: flex; height: calc(100vh - 60px); gap: 0; }
+        
+        /* ===== SIDEBAR ===== */
+        .sidebar { width: 350px; background: white; border-right: 1px solid #e0e0e0; overflow-y: auto; padding: 0; }
+        .sidebar-header { padding: 20px; border-bottom: 1px solid #e0e0e0; background: white; position: sticky; top: 0; z-index: 10; }
+        
+        /* ===== TABS ===== */
+        .nav-tabs { border-bottom: 2px solid #f0f0f0; margin-bottom: 10px; }
+        .nav-tabs .nav-link { color: #666; border: none; padding: 10px 20px; }
+        .nav-tabs .nav-link.active { color: #667eea; border-bottom: 2px solid #667eea; font-weight: 600; }
+        
+        /* ===== SEARCH & BUTTONS ===== */
+        .search-box input { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 20px; font-size: 14px; margin-bottom: 10px; }
+        .btn-action { width: 100%; padding: 10px; border-radius: 8px; font-size: 14px; cursor: pointer; border: none; margin-bottom: 5px; }
+        .btn-add-contact { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .btn-create-group { background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%); color: white; }
+        
+        /* ===== CONTACTS LIST ===== */
+        .contacts-list { padding: 0; }
+        .contact-item, .group-item { padding: 15px 20px; border-bottom: 1px solid #f0f0f0; cursor: pointer; transition: background 0.2s; display: flex; justify-content: space-between; align-items: center; }
+        .contact-item:hover, .contact-item.active, .group-item:hover, .group-item.active { background: #f9f9f9; }
+        .contact-item.active, .group-item.active { background: #e8e8ff; border-left: 4px solid #667eea; }
+        .contact-info { flex: 1; }
+        .contact-name { font-weight: 600; color: #333; margin-bottom: 5px; }
+        .contact-status { font-size: 12px; color: #999; }
+        
+        /* ===== STATUS BADGES ===== */
+        .status-badge { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+        .status-online { background: #31a24c; }
+        .status-offline { background: #ccc; }
+        .unread-badge { background: #667eea; color: white; border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+        .group-badge { background: #2ecc71; color: white; border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600; margin-left: 5px; }
+        
+        /* ===== CHAT CONTAINER ===== */
+        .chat-container { flex: 1; display: flex; flex-direction: column; background: white; }
+        .chat-header { padding: 15px 20px; background: white; border-bottom: 2px solid #f0f0f0; display: flex; justify-content: space-between; align-items: center; }
+        .chat-user-info h4 { margin: 0; color: #333; font-size: 18px; }
+        .chat-user-status { font-size: 13px; color: #999; }
+        .typing-indicator { font-size: 13px; color: #667eea; font-style: italic; }
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; background: #f9f9f9; }
+        
+        /* ===== MESSAGE CONTAINER & POSITIONING ===== */
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            position: relative;
+            clear: both;
+        }
+        
+        .message.mine {
+            justify-content: flex-end;
+        }
+        
+        .message.theirs {
+            justify-content: flex-start;
+        }
+        
+.message-wrapper {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    max-width: 60%;
+    gap: 8px;
+}
+
+.message.mine .message-wrapper {
+    flex-direction: row-reverse; /* Button on left for sent messages */
+}
+
+.message.theirs .message-wrapper {
+    flex-direction: row; /* Button on right for received messages */
+}
+
+
+        /* ===== MESSAGE BUBBLE ===== */
+        .message-bubble {
+            padding: 10px 15px;
+            border-radius: 18px;
+            word-wrap: break-word;
+            position: relative;
+        }
+        
+        .message.mine .message-bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        
+        .message.theirs .message-bubble {
+            background: white;
+            color: #333;
+            border: 1px solid #e0e0e0;
+            border-bottom-left-radius: 4px;
+        }
+      /* ===== 3-DOT MENU BUTTON (KEBAB) ===== */
+.message-menu-btn {
+    display: none; /* Hidden by default */
+    width: 32px;
+    height: 32px;
+    min-width: 32px; /* Prevent shrinking */
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 50%;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    z-index: 10;
+    flex-shrink: 0; /* Don't shrink button */
+    padding: 0;
+    margin-top: 4px; /* Align with top of bubble */
+}
+
+    
+/* Show menu button on hover */
+.message:hover .message-menu-btn {
+    display: flex !important; /* Force display */
+}
+
+.message-menu-btn:hover {
+    background: #f5f5f5;
+    border-color: #667eea;
+    transform: scale(1.1);
+}
+
+.message-menu-btn:active {
+    transform: scale(0.95);
+}
+
+.message-menu-btn i {
+    color: #667eea;
+    font-size: 16px;
+    pointer-events: none; /* Ensure clicks go to button */
+}
+
+        
+        /* ===== DROPDOWN MENU ===== */
+        .message-menu {
+            display: none;
+            position: absolute;
+            top: 100%;
+            margin-top: 5px;
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            min-width: 160px;
+            z-index: 1000;
+            overflow: hidden;
+        }
+     
+/* Position menu based on message side */
+.message.mine .message-menu {
+    left: 0;
+    right: auto;
+}
+
+.message.theirs .message-menu {
+    right: 0;
+    left: auto;
+}
+
+.message-menu.show {
+    display: block;
+    animation: slideDown 0.2s ease;
+}
+     
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        /* ===== MENU ITEMS ===== */
+        .message-menu-item {
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+            color: #333;
+            font-size: 14px;
+            border: none;
+            background: none;
+            width: 100%;
+            text-align: left;
+        }
+        
+        .message-menu-item:hover {
+            background: #f5f5f5;
+        }
+        
+        .message-menu-item i {
+            width: 18px;
+            text-align: center;
+            font-size: 14px;
+        }
+        
+/* Menu item colors - UPDATED */
+.message-menu-item:has(.fa-smile) i { color: #FFA500; } /* React - Orange */
+.message-menu-item:has(.fa-star) i { color: #ffc107; } /* Star - Yellow */
+.message-menu-item:has(.fa-edit) i { color: #2196f3; } /* Edit - Blue */
+.message-menu-item:has(.fa-copy) i { color: #667eea; } /* Copy - Purple */
+.message-menu-item:has(.fa-info-circle) i { color: #666; } /* Info - Gray */
+.message-menu-item.danger i { color: #dc3545; } /* Delete - Red */
+
+    .message-menu-item.danger {
+         color: #dc3545;
+        }
+        
+        .message-menu-item.danger:hover {
+            background: #fff5f5;
+        }
+        
+        /* ===== STAR INDICATOR IN MESSAGE ===== */
+        .star-indicator {
+            color: #ffc107;
+            font-size: 12px;
+            margin-left: 5px;
+        }
+        
+        
+/* Star animation */
+@keyframes starPop {
+    0% {
+        transform: scale(0);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.3);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes starFade {
+    from {
+        transform: scale(1);
+        opacity: 1;
+    }
+    to {
+        transform: scale(0);
+        opacity: 0;
+    }
+}
+
+
+
+
+        /* ===== HIDE MENU FOR DELETED MESSAGES ===== */
+        .message.message-deleted .message-menu-btn,
+        .message-deleted .message-menu-btn {
+            display: none !important;
+        }
+        
+        /* ===== MESSAGE TEXT ===== */
+        .message-text {
+            word-wrap: break-word;
+            white-space: pre-wrap;
+        }
+        
+        /* ===== DELETED MESSAGE STYLING ===== */
+        .message-deleted {
+            opacity: 0.6;
+        }
+        
+        .message-deleted .message-bubble {
+            background: #f5f5f5 !important;
+            color: #999 !important;
+            font-style: italic;
+            border: 1px dashed #ccc !important;
+        }
+        
+        .message-deleted .message-bubble i {
+            margin-right: 5px;
+            color: #999;
+        }
+        
+
+/* ===== RESPONSIVE DESIGN ===== */
+@media (max-width: 768px) {
+    .message-wrapper {
+        max-width: 85%;
+    }
+    
+    .message-menu-btn {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+    }
+    
+    .message-menu {
+        min-width: 140px;
+    }
+    
+    .message-menu-item {
+        padding: 10px 14px;
+        font-size: 13px;
+    }
+}
+
+/* ===== ENSURE MENU BUTTON ALWAYS VISIBLE ON TOUCH DEVICES ===== */
+@media (hover: none) {
+    .message-menu-btn {
+        display: flex !important;
+        opacity: 0.7;
+    }
+    
+    .message:active .message-menu-btn {
+        opacity: 1;
+    }
+}
+
+
+
+
+        /* ===== EDITED MESSAGE LABEL ===== */
+        .edited-label {
+            font-size: 10px;
+            opacity: 0.7;
+            font-style: italic;
+            margin-right: 5px;
+            color: inherit;
+        }
+        
+        /* ===== SENDER NAME (FOR GROUP MESSAGES) ===== */
+        .sender-name {
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 3px;
+            color: #667eea;
+        }
+        
+        .message.mine .sender-name {
+            color: rgba(255, 255, 255, 0.9);
+        }
+        
+        /* ===== MESSAGE TIME & STATUS ===== */
+        .message-time {
+            font-size: 11px;
+            opacity: 0.7;
+            margin-top: 5px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .message-status {
+            font-size: 11px;
+            display: inline-flex;
+            align-items: center;
+            margin-left: 5px;
+        }
+        
+        .message.mine .message-status i {
+            color: white;
+        }
+        
+        /* ===== FILE ATTACHMENT STYLES ===== */
+        .attachment-preview { 
+            max-width: 300px; 
+            margin: 10px 0; 
+            border-radius: 12px; 
+            overflow: hidden; 
+            position: relative; 
+            background: white;
+            padding: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        
+        .attachment-preview img { 
+            width: 100%; 
+            height: auto; 
+            display: block; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            transition: transform 0.2s; 
+        }
+        
+        .attachment-preview img:hover { 
+            transform: scale(1.02); 
+        }
+        
+        .attachment-document { 
+            display: flex; 
+            align-items: center; 
+            padding: 12px 15px; 
+            background: white;
+            border-radius: 8px; 
+            gap: 12px; 
+            cursor: pointer; 
+            transition: all 0.2s; 
+            text-decoration: none;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+            border: 1px solid #e0e0e0;
+        }
+        
+        .attachment-document:hover { 
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+            transform: translateY(-2px);
+            border-color: #667eea;
+        }
+        
+        .attachment-icon { 
+            font-size: 32px; 
+            min-width: 40px; 
+            text-align: center;
+            color: #667eea;
+        }
+        
+        .attachment-info { 
+            flex: 1; 
+        }
+        
+        .attachment-name { 
+            font-weight: 600; 
+            margin-bottom: 2px; 
+            word-break: break-word;
+            color: #333;
+        }
+        
+        .attachment-size { 
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .attachment-download { 
+            font-size: 20px;
+            color: #667eea;
+            transition: transform 0.2s;
+        }
+        
+        .attachment-document:hover .attachment-download {
+            transform: scale(1.1);
+        }
+        
+        .message.mine .attachment-download {
+            display: none;
+        }
+        
+        .message.theirs .attachment-download {
+            display: block;
+        }
+        
+        .attachment-document.downloaded .attachment-download {
+            display: none;
+        }
+        
+        /* ===== CHAT INPUT ===== */
+        .chat-input-container { 
+            padding: 15px 20px; 
+            background: white; 
+            border-top: 2px solid #f0f0f0; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 10px; 
+        }
+        
+        .input-row { 
+            display: flex; 
+            gap: 10px; 
+            align-items: center; 
+        }
+        
+        .file-attachment-preview { 
+            display: none; 
+            padding: 10px 15px; 
+            background: #f0f0f0; 
+            border-radius: 8px; 
+            align-items: center; 
+            gap: 10px; 
+        }
+        
+        .file-attachment-preview.active { 
+            display: flex; 
+        }
+        
+        .file-preview-icon { 
+            font-size: 24px; 
+            color: #667eea; 
+        }
+        
+        .file-preview-info { 
+            flex: 1; 
+        }
+        
+        .file-preview-name { 
+            font-weight: 600; 
+            font-size: 14px; 
+            color: #333; 
+        }
+        
+        .file-preview-size { 
+            font-size: 12px; 
+            color: #666; 
+        }
+        
+        .btn-remove-file { 
+            background: none; 
+            border: none; 
+            color: #dc3545; 
+            cursor: pointer; 
+            font-size: 18px; 
+            padding: 5px 10px; 
+        }
+        
+        .btn-attach { 
+            background: #f0f0f0; 
+            border: none; 
+            padding: 12px 15px; 
+            border-radius: 25px; 
+            cursor: pointer; 
+            color: #667eea; 
+            transition: all 0.2s; 
+        }
+        
+        .btn-attach:hover { 
+            background: #e0e0e0; 
+        }
+        
+        .chat-input { 
+            flex: 1; 
+            padding: 12px 15px; 
+            border: 1px solid #ddd; 
+            border-radius: 25px; 
+            font-size: 14px; 
+        }
+        
+        .chat-input:focus { 
+            outline: none; 
+            border-color: #667eea; 
+        }
+        
+        .btn-send { 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+            color: white; 
+            border: none; 
+            padding: 12px 25px; 
+            border-radius: 25px; 
+            cursor: pointer; 
+            font-weight: 600; 
+        }
+        
+        .btn-send:hover { 
+            opacity: 0.9; 
+        }
+        
+        /* ===== IMAGE LIGHTBOX ===== */
+        .image-lightbox { 
+            display: none; 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            background: rgba(0, 0, 0, 0.9); 
+            z-index: 10000; 
+            justify-content: center; 
+            align-items: center; 
+        }
+        
+        .image-lightbox.active { 
+            display: flex; 
+        }
+        
+        .lightbox-content { 
+            max-width: 90%; 
+            max-height: 90%; 
+            position: relative; 
+        }
+        
+        .lightbox-content img { 
+            max-width: 100%; 
+            max-height: 90vh; 
+            border-radius: 8px; 
+        }
+        
+        .lightbox-close { 
+            position: absolute; 
+            top: 20px; 
+            right: 20px; 
+            background: white; 
+            border: none; 
+            width: 40px; 
+            height: 40px; 
+            border-radius: 50%; 
+            font-size: 20px; 
+            cursor: pointer; 
+            z-index: 10001; 
+        }
+        
+        /* ===== EMPTY STATE ===== */
+        .empty-state { 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            height: 100%; 
+            color: #999; 
+            text-align: center; 
+        }
+        
+        .empty-state i { 
+            font-size: 80px; 
+            margin-bottom: 20px; 
+            opacity: 0.3; 
+        }
+        
+        /* ===== MODALS ===== */
+        .modal-content { 
+            border-radius: 12px; 
+            border: none; 
+            box-shadow: 0 5px 30px rgba(0,0,0,0.2); 
+        }
+        
+        .modal-header { 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+            color: white; 
+            border: none; 
+            border-radius: 12px 12px 0 0; 
+        }
+        
+        .search-results { 
+            max-height: 300px; 
+            overflow-y: auto; 
+            border: 1px solid #e0e0e0; 
+            border-radius: 8px; 
+            margin-top: 10px; 
+            background: white; 
+        }
+        
+        .search-result-item { 
+            padding: 12px 15px; 
+            border-bottom: 1px solid #f0f0f0; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            background: white; 
+        }
+        
+        .search-result-item:hover { 
+            background: #f9f9f9; 
+        }
+        
+        /* ===== ALERTS ===== */
+        .alert { 
+            position: fixed; 
+            top: 70px; 
+            right: 20px; 
+            z-index: 9999; 
+            min-width: 300px; 
+        }
+        
+        /* ===== GROUP ACTIONS ===== */
+        .member-item { 
+            padding: 10px; 
+            border: 1px solid #e0e0e0; 
+            border-radius: 8px; 
+            margin-bottom: 5px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+        }
+        
+        .member-selected { 
+            background: #e8e8ff; 
+            border-color: #667eea; 
+        }
+        
+        .btn-group-action { 
+            background: #667eea; 
+            color: white; 
+            border: none; 
+            padding: 8px 15px; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            margin: 5px; 
+        }
+        
+        .btn-group-action:hover { 
+            opacity: 0.9; 
+        }
+        
+        /* ===== STARRED MESSAGES STYLES ===== */
+        .starred-messages-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .starred-message-card {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 15px;
+            transition: all 0.2s;
+        }
+        
+        .starred-message-card:hover {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+        
+        .starred-message-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .starred-message-header strong {
+            color: #333;
+            font-size: 16px;
+        }
+        
+        .btn-unstar {
+            background: none;
+            border: none;
+            color: #ffc107;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 5px 10px;
+            transition: transform 0.2s;
+        }
+        
+        .btn-unstar:hover {
+            transform: scale(1.2);
+        }
+        
+        .starred-message-content {
+            margin: 15px 0;
+            color: #333;
+        }
+        
+        .starred-message-content .message-text {
+            padding: 10px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border-left: 3px solid #667eea;
+        }
+        
+        .starred-message-content .deleted-message {
+            padding: 10px;
+            background: #f5f5f5;
+            border-radius: 8px;
+            color: #999;
+            font-style: italic;
+        }
+        
+        .starred-message-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 10px;
+            border-top: 1px solid #f0f0f0;
+        }
+        
+        .starred-message-footer small {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .starred-empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        
+        .starred-empty-state i {
+            font-size: 64px;
+            margin-bottom: 20px;
+            opacity: 0.3;
+        }
+        
+        /* ===== RESPONSIVE DESIGN ===== */
+        @media (max-width: 768px) {
+            .message-menu-btn {
+                width: 28px;
+                height: 28px;
+            }
+            
+            .message.mine .message-menu-btn {
+                left: -35px;
+            }
+            
+            .message.theirs .message-menu-btn {
+                right: -35px;
+            }
+            
+            .message-menu {
+                min-width: 140px;
+            }
+            
+            .message-menu-item {
+                padding: 10px 14px;
+                font-size: 13px;
+            }
+            
+            .message-bubble {
+                max-width: 85%;
+            }
+            
+            .starred-message-card {
+                padding: 12px;
+            }
+            
+            .starred-message-footer {
+                flex-direction: column;
+                gap: 10px;
+                align-items: flex-start;
+            }
+        }
+        
+        /* ===== ANIMATIONS ===== */
+        @keyframes highlight {
+            0%, 100% { 
+                background-color: transparent; 
+            }
+            50% { 
+                background-color: rgba(102, 126, 234, 0.2);
+                transform: scale(1.02);
+            }
+        }
+        
+        .message.highlight {
+            animation: highlight 2s ease-in-out;
+        }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 0; }
+            50% { opacity: 1; }
+        }
+        
+        .message.sending {
+            opacity: 0.6;
+        }
+        
+        .message.sending .message-bubble::after {
+            content: '...';
+            position: absolute;
+            right: 10px;
+            bottom: 5px;
+            animation: blink 1s infinite;
+        }
+           
+        /* ===== EMOJI REACTIONS - ENHANCED ===== */
+.message-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+    align-items: center;
+    padding: 0 5px;
+}
+
+.reaction-bubble {
+    background: rgba(102, 126, 234, 0.1);
+    border: 1px solid rgba(102, 126, 234, 0.2);
+    border-radius: 12px;
+    padding: 4px 10px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    user-select: none;
+}
+
+.reaction-bubble:hover {
+    background: rgba(102, 126, 234, 0.2);
+    transform: scale(1.05);
+    border-color: rgba(102, 126, 234, 0.4);
+}
+
+.reaction-bubble.my-reaction {
+    background: rgba(102, 126, 234, 0.25);
+    border-color: #667eea;
+    font-weight: 600;
+}
+
+.reaction-bubble .emoji {
+    font-size: 16px;
+}
+
+.reaction-bubble .count {
+    font-size: 12px;
+    color: #667eea;
+    font-weight: 600;
+}
+
+.add-reaction-btn {
+    background: transparent;
+    border: 1px dashed rgba(0, 0, 0, 0.2);
+    border-radius: 12px;
+    padding: 4px 10px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: #999;
+    display: inline-flex;
+    align-items: center;
+    opacity: 0;
+}
+
+.message:hover .add-reaction-btn {
+    opacity: 1;
+}
+
+.add-reaction-btn:hover {
+    background: rgba(0, 0, 0, 0.05);
+    border-style: solid;
+    border-color: #667eea;
+    color: #667eea;
+}
+
+
+/* ===== EMOJI PICKER - COMPACT DROPDOWN ===== */
+.emoji-picker-popup {
+    position: absolute;
+    background: white;
+    border: 1px solid #e0e0e0;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    padding: 8px;
+    z-index: 10000;
+    width: 280px;
+    max-height: 200px;
+    overflow-y: auto;
+    animation: emojiPickerSlide 0.15s ease;
+}
+
+/* Position picker based on message side */
+.message.mine .emoji-picker-popup {
+    right: 100%;
+    margin-right: 10px;
+}
+
+.message.theirs .emoji-picker-popup {
+    left: 100%;
+    margin-left: 10px;
+}
+
+@keyframes emojiPickerSlide {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.emoji-grid-compact {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+}
+
+.emoji-item-compact {
+    background: none;
+    border: none;
+    font-size: 22px;
+    padding: 6px;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+}
+
+.emoji-item-compact:hover {
+    background: #f0f0f0;
+    transform: scale(1.15);
+}
+
+.emoji-item-compact:active {
+    transform: scale(1.05);
+}
+
+/* Scrollbar styling */
+.emoji-picker-popup::-webkit-scrollbar {
+    width: 6px;
+}
+
+.emoji-picker-popup::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 10px;
+}
+
+.emoji-picker-popup::-webkit-scrollbar-thumb {
+    background: #ccc;
+    border-radius: 10px;
+}
+
+.emoji-picker-popup::-webkit-scrollbar-thumb:hover {
+    background: #999;
+}
+
+
+/* Reaction animation */
+@keyframes reactionPop {
+    0% {
+        transform: scale(0);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.2);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.reaction-bubble.just-added {
+    animation: reactionPop 0.3s ease;
+}
+
+
+
+
+
+    </style>
+</head>
+<body data-user-id="{{ user_id }}" data-username="{{ username }}">
+    <!-- ===== NAVBAR WITH STARRED BUTTON ===== -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand"><i class="fas fa-comments"></i> Chatflow</span>
+            <div class="ms-auto d-flex align-items-center gap-3">
+                <button class="btn btn-outline-light btn-sm" onclick="showStarredMessages()" title="Starred Messages">
+                    <i class="fas fa-star"></i> Starred
+                </button>
+                <span class="text-white">{{ username }}</span>
+                <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+            </div>
+        </div>
+    </nav>
+    
+    <!-- ===== MAIN CONTAINER ===== -->
+    <div class="container-main">
+        <!-- ===== SIDEBAR ===== -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <ul class="nav nav-tabs" role="tablist">
+                    <li class="nav-item">
+                        <a class="nav-link active" data-bs-toggle="tab" href="#contacts-tab">Contacts</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-bs-toggle="tab" href="#groups-tab">Groups</a>
+                    </li>
+                </ul>
+                
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="contacts-tab">
+                        <div class="search-box">
+                            <input type="text" id="searchInput" placeholder="Search contacts...">
+                        </div>
+                        <button class="btn-action btn-add-contact" data-bs-toggle="modal" data-bs-target="#addContactModal">
+                            <i class="fas fa-plus"></i> Add Contact
+                        </button>
+                    </div>
+                    
+                    <div class="tab-pane fade" id="groups-tab">
+                        <div class="search-box">
+                            <input type="text" id="searchGroupInput" placeholder="Search groups...">
+                        </div>
+                        <button class="btn-action btn-create-group" data-bs-toggle="modal" data-bs-target="#createGroupModal">
+                            <i class="fas fa-users"></i> Create Group
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="contacts-list" id="contactsList">
+                <div style="padding: 20px; text-align: center; color: #999;">
+                    <p><i class="fas fa-inbox"></i></p>
+                    <p>Loading contacts...</p>
+                </div>
+            </div>
+            
+            <div class="contacts-list d-none" id="groupsList">
+                <div style="padding: 20px; text-align: center; color: #999;">
+                    <p><i class="fas fa-users"></i></p>
+                    <p>Loading groups...</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- ===== CHAT CONTAINER ===== -->
+        <div class="chat-container" id="chatContainer">
+            <div class="empty-state">
+                <i class="fas fa-comments"></i>
+                <h3>Select a contact or group to start chatting</h3>
+                <p>Choose from the list or create a new group</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ===== ADD CONTACT MODAL ===== -->
+    <div class="modal fade" id="addContactModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add New Contact</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Search for users</label>
+                        <input type="text" id="searchUsers" class="form-control" placeholder="Enter username or email">
+                    </div>
+                    <div id="searchResults" class="search-results d-none"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ===== CREATE GROUP MODAL ===== -->
+    <div class="modal fade" id="createGroupModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create New Group</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Group Name</label>
+                        <input type="text" id="groupName" class="form-control" placeholder="Enter group name">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Select Members</label>
+                        <div id="membersList" class="search-results"></div>
+                    </div>
+                    <button class="btn-group-action w-100" onclick="createGroup()">Create Group</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ===== GROUP INFO MODAL ===== -->
+    <div class="modal fade" id="groupInfoModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Group Info</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="groupInfoContent"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ===== STARRED MESSAGES MODAL ===== -->
+    <div class="modal fade" id="starredMessagesModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-star"></i> Starred Messages</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="starredMessagesContent">
+                    <div class="text-center p-5">
+                        <i class="fas fa-spinner fa-spin fa-3x text-muted"></i>
+                        <p class="mt-3">Loading starred messages...</p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-danger" onclick="clearAllStarred()">
+                        <i class="fas fa-trash"></i> Clear All
+                    </button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ===== IMAGE LIGHTBOX ===== -->
+    <div class="image-lightbox" id="imageLightbox" onclick="closeLightbox()">
+        <button class="lightbox-close" onclick="closeLightbox()"><i class="fas fa-times"></i></button>
+        <div class="lightbox-content">
+            <img id="lightboxImage" src="" alt="Full size image">
+        </div>
+    </div>
+    
+    <!-- ===== HIDDEN FILE INPUT ===== -->
+    <input type="file" id="fileInput" style="display: none;" 
+           accept="image/*,.pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.zip,.rar">
+    
+    <!-- ===== ALERT CONTAINER ===== -->
+    <div id="alertContainer"></div>
+    
+    <!-- ===== SCRIPTS ===== -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
